@@ -1,0 +1,786 @@
+#include <iostream>
+#include <iomanip>
+#include <cmath>
+#include <string>
+#include <vector>     // Added for subsets
+#include <algorithm>  // Added for sorting combinations
+#include <windows.h>
+
+using namespace std;
+
+
+// Constant(s)
+const double pi = acos(-1.0);
+double cutoff_frequency; // Acts as Cutoff for HP/LP, or Center Freq for BP
+int type_of_filter;
+char menu;
+string capacitor, inductor;
+
+// Unified Globals for Application Profiling
+int app_choice = 2;
+bool strict_small_caps = true; // Governs if the math engine avoids electrolytics
+double math_tolerance = 0.10;  // Dynamically set by user input
+string resistor_market_name = "";
+
+// Bandpass Specs
+double q_factor = 1.0; 
+double bp_lower_freq = 0;  
+double bp_upper_freq = 0;  
+
+
+// Commercially Viable Capacitors (Expanded E6 Series) - MASTER ARRAY
+const int number_of_capacitors = 27;
+double commercially_viable_capacitors[number_of_capacitors] = {
+    10e-12, 100e-12,
+    1e-9, 10e-9, 100e-9,
+    1e-6, 1.5e-6, 2.2e-6, 3.3e-6, 4.7e-6, 6.8e-6,
+    10e-6, 15e-6, 22e-6, 33e-6, 47e-6, 68e-6,
+    100e-6, 150e-6, 220e-6, 330e-6, 470e-6, 680e-6,
+    1000e-6, 2200e-6, 4700e-6, 10000e-6
+};
+
+// --- CAPACITOR SUBSETS ---
+vector<double> caps_pf = { 10e-12, 100e-12 };
+vector<double> caps_nf = { 1e-9, 10e-9, 100e-9 };
+vector<double> caps_uf = { 1e-6, 1.5e-6, 2.2e-6, 3.3e-6, 4.7e-6, 6.8e-6, 10e-6, 15e-6, 22e-6, 33e-6, 47e-6, 68e-6, 100e-6, 150e-6, 220e-6, 330e-6, 470e-6, 680e-6, 1000e-6, 2200e-6, 4700e-6, 10000e-6 };
+
+// Commercially Viable Inductors (Expanded E6 Series) - MASTER ARRAY
+const int number_of_inductors = 31;
+double commercially_viable_inductors[number_of_inductors] = {
+    1e-6, 1.5e-6, 2.2e-6, 3.3e-6, 4.7e-6, 6.8e-6,
+    10e-6, 15e-6, 22e-6, 33e-6, 47e-6, 68e-6,
+    100e-6, 150e-6, 220e-6, 330e-6, 470e-6, 680e-6,
+    1e-3, 1.5e-3, 2.2e-3, 3.3e-3, 4.7e-3, 6.8e-3,
+    10e-3, 15e-3, 22e-3, 33e-3, 47e-3, 68e-3,
+    100e-3
+};
+
+// --- INDUCTOR SUBSETS ---
+vector<double> inds_uh = { 1e-6, 1.5e-6, 2.2e-6, 3.3e-6, 4.7e-6, 6.8e-6, 10e-6, 15e-6, 22e-6, 33e-6, 47e-6, 68e-6, 100e-6, 150e-6, 220e-6, 330e-6, 470e-6, 680e-6 };
+vector<double> inds_mh = { 1e-3, 1.5e-3, 2.2e-3, 3.3e-3, 4.7e-3, 6.8e-3, 10e-3, 15e-3, 22e-3, 33e-3, 47e-3, 68e-3, 100e-3 };
+
+// Commercially Viable Resistors (E24 Series) - MASTER ARRAY
+const int number_of_resistors = 121;
+double commercially_viable_resistors[number_of_resistors] = {
+    10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91,
+    100, 110, 120, 130, 150, 160, 180, 200, 220, 240, 270, 300, 330, 360, 390, 430, 470, 510, 560, 620, 680, 750, 820, 910,
+    1000, 1100, 1200, 1300, 1500, 1600, 1800, 2000, 2200, 2400, 2700, 3000, 3300, 3600, 3900, 4300, 4700, 5100, 5600, 6200, 6800, 7500, 8200, 9100,
+    10000, 11000, 12000, 13000, 15000, 16000, 18000, 20000, 22000, 24000, 27000, 30000, 33000, 36000, 39000, 43000, 47000, 51000, 56000, 62000, 68000, 75000, 82000, 91000,
+    100000, 110000, 120000, 130000, 150000, 160000, 180000, 200000, 220000, 240000, 270000, 300000, 330000, 360000, 390000, 430000, 470000, 510000, 560000, 620000, 680000, 750000, 820000, 910000,
+    1000000
+};
+
+// --- RESISTOR SUBSETS (E24) ---
+vector<double> res_ohm  = { 10, 11, 12, 13, 15, 16, 18, 20, 22, 24, 27, 30, 33, 36, 39, 43, 47, 51, 56, 62, 68, 75, 82, 91, 100, 110, 120, 130, 150, 160, 180, 200, 220, 240, 270, 300, 330, 360, 390, 430, 470, 510, 560, 620, 680, 750, 820, 910 };
+vector<double> res_kohm = { 1000, 1100, 1200, 1300, 1500, 1600, 1800, 2000, 2200, 2400, 2700, 3000, 3300, 3600, 3900, 4300, 4700, 5100, 5600, 6200, 6800, 7500, 8200, 9100, 10000, 11000, 12000, 13000, 15000, 16000, 18000, 20000, 22000, 24000, 27000, 30000, 33000, 36000, 39000, 43000, 47000, 51000, 56000, 62000, 68000, 75000, 82000, 91000 };
+vector<double> res_mohm = { 100000, 110000, 120000, 130000, 150000, 160000, 180000, 200000, 220000, 240000, 270000, 300000, 330000, 360000, 390000, 430000, 470000, 510000, 560000, 620000, 680000, 750000, 820000, 910000, 1000000 };
+
+
+// Introducing Prefixes
+void prefixer(double number)
+{
+    if (number == 0.0)
+    {
+        cout << fixed << setprecision(3) << 0.0 << " ";
+        return;
+    }
+
+    for (double k = 1e-24; k <= 1e24; k *= 1000)
+    {
+        double scaled = abs(number) / k;
+
+        if (scaled >= 0.9999 && scaled < 999.9999)
+        {
+            double result = number / k;
+
+            if (k >= 0.9e-24 && k <= 1.1e-24) { cout << fixed << setprecision(3) << result << " y"; }
+            else if (k >= 0.9e-21 && k <= 1.1e-21) { cout << fixed << setprecision(3) << result << " z"; }
+            else if (k >= 0.9e-18 && k <= 1.1e-18) { cout << fixed << setprecision(3) << result << " a"; }
+            else if (k >= 0.9e-15 && k <= 1.1e-15) { cout << fixed << setprecision(3) << result << " f"; }
+            else if (k >= 0.9e-12 && k <= 1.1e-12) { cout << fixed << setprecision(3) << result << " p"; }
+            else if (k >= 0.9e-9 && k <= 1.1e-9) { cout << fixed << setprecision(3) << result << " n"; }
+            else if (k >= 0.9e-6 && k <= 1.1e-6) { cout << fixed << setprecision(3) << result << " μ"; }
+            else if (k >= 0.9e-3 && k <= 1.1e-3) { cout << fixed << setprecision(3) << result << " m"; }
+            else if (k >= 0.9 && k <= 1.1) { cout << fixed << setprecision(3) << result << " "; }
+            else if (k >= 0.9e3 && k <= 1.1e3) { cout << fixed << setprecision(3) << result << " k"; }
+            else if (k >= 0.9e6 && k <= 1.1e6) { cout << fixed << setprecision(3) << result << " M"; }
+            else if (k >= 0.9e9 && k <= 1.1e9) { cout << fixed << setprecision(3) << result << " G"; }
+            else if (k >= 0.9e12 && k <= 1.1e12) { cout << fixed << setprecision(3) << result << " T"; }
+
+            break;
+        }
+    }
+}
+
+// Dynamically Generates the 3-Digit EIA Code for Capacitors <= 10uF
+void print_capacitor_code(double test_capacitor)
+{
+    if (test_capacitor <= 10.01e-6 && test_capacitor > 0)
+    {
+        double pf = test_capacitor * 1e12;
+        int multiplier = 0;
+        
+        while (pf >= 99.5) 
+        {
+            pf /= 10.0;
+            multiplier++;
+        }
+        
+        int sig_figs = round(pf);
+        cout << " [Code: " << sig_figs << multiplier << "]";
+    }
+}
+
+
+// Main Menu
+void main_menu()
+{
+    cout << "                ====================================================================" << endl;
+    cout << "                ||                                                                ||" << endl;
+    cout << "                ||                      SPICE for Filter Design                   ||" << endl;
+    cout << "                ||                                                       v 0.0.0.1||" << endl;
+    cout << "                ====================================================================" << endl << endl << endl;
+    cout << "                             Welcome to our indigenous SPICE software!" << endl;
+    cout << "                                 If you want to continue, PRESS A" << endl;
+    cout << "                               If you want to exit, PRESS ANY other Key" << endl << endl;
+    cout << "                                                 >> ";
+    cin >> menu;
+}
+
+
+// Choosing The Type of Filter
+void choosing_the_filter()
+{
+    cout << "                -------------------------------------------------------------------" << endl;
+    cout << "                                           Type of Filter" << endl;
+    cout << "                -------------------------------------------------------------------" << endl;
+    cout << "                Choose the type of Filter you want to Design:" << endl;
+    cout << "                               Enter 1, 2 or 3." << endl;
+    cout << "                1. High-Pass Filter" << endl;
+    cout << "                2. Low-Pass Filter" << endl;
+    cout << "                3. Band-Pass Filter" << endl;
+    cout << "                                                 >> ";
+    cin >> type_of_filter;
+}
+
+
+// Function for Entering Frequencies dynamically based on Filter Type
+void entering_validating_frequencies()
+{
+    if (type_of_filter == 1 || type_of_filter == 2)
+    {
+        int identifier = 1;
+        while (identifier == 1)
+        {
+            cout << "                -------------------------------------------------------------------" << endl;
+            cout << "                                           Cutoff Frequency" << endl;
+            cout << "                -------------------------------------------------------------------" << endl << endl;
+            cout << "                Enter the Cutoff Frequency:        Hz ";
+            cout << "\r";
+            cout << "                Enter the Cutoff Frequency: ";
+            cin >> cutoff_frequency;
+
+            if (cutoff_frequency > 0)
+            {
+                cout << "                The Frequency is Legitimate. You may proceed." << endl;
+                identifier = 0;
+            }
+            else
+            {
+                cout << "                ERROR!" << endl;
+                cout << "                Frequency is not valid." << endl << endl;
+                identifier = 1;
+            }
+        }
+    }
+    else if (type_of_filter == 3)
+    {
+        int identifier = 1;
+        while (identifier == 1)
+        {
+            cout << "                -------------------------------------------------------------------" << endl;
+            cout << "                                       Band-Pass Parameters" << endl;
+            cout << "                -------------------------------------------------------------------" << endl;
+            cout << "                How would you like to define your Band-Pass Filter?" << endl;
+            cout << "                PRESS 1 to enter Lower and Upper Frequencies" << endl;
+            cout << "                PRESS 2 to enter Center Frequency and Sharpness (Q-Factor)" << endl;
+            cout << "                                                 >> ";
+            int bp_choice;
+            cin >> bp_choice;
+
+            if (bp_choice == 1)
+            {
+                cout << "                Enter Lower Frequency (Hz): ";
+                cin >> bp_lower_freq;
+                cout << "                Enter Upper Frequency (Hz): ";
+                cin >> bp_upper_freq;
+
+                if (bp_lower_freq > 0 && bp_upper_freq > bp_lower_freq)
+                {
+                    cutoff_frequency = sqrt(bp_lower_freq * bp_upper_freq); // Center Frequency
+                    double Bandwidth = bp_upper_freq - bp_lower_freq;
+                    q_factor = cutoff_frequency / Bandwidth;
+                    
+                    cout << "                Calculated Center Frequency: " << fixed << setprecision(2) << cutoff_frequency << " Hz" << endl;
+                    cout << "                Calculated Q-Factor: " << fixed << setprecision(3) << q_factor << endl;
+                    identifier = 0;
+                }
+                else
+                {
+                    cout << "                ERROR! Invalid frequencies. Upper must be greater than Lower." << endl << endl;
+                }
+            }
+            else if (bp_choice == 2)
+            {
+                cout << "                Enter Center Frequency (Hz): ";
+                cin >> cutoff_frequency;
+                cout << "                Enter Sharpness (Q-Factor) (e.g., 0.707 to 10): ";
+                cin >> q_factor;
+
+                if (cutoff_frequency > 0 && q_factor > 0)
+                {
+                    double Bandwidth = cutoff_frequency / q_factor;
+                    bp_upper_freq = sqrt(pow(cutoff_frequency, 2) + pow(Bandwidth / 2.0, 2)) + (Bandwidth / 2.0);
+                    bp_lower_freq = sqrt(pow(cutoff_frequency, 2) + pow(Bandwidth / 2.0, 2)) - (Bandwidth / 2.0);
+
+                    cout << "                Calculated Lower Frequency: " << fixed << setprecision(2) << bp_lower_freq << " Hz" << endl;
+                    cout << "                Calculated Upper Frequency: " << fixed << setprecision(2) << bp_upper_freq << " Hz" << endl;
+                    identifier = 0;
+                }
+                else
+                {
+                    cout << "                ERROR! Invalid inputs. Must be greater than 0." << endl << endl;
+                }
+            }
+            else
+            {
+                cout << "                ERROR! Please select 1 or 2." << endl << endl;
+            }
+        }
+    }
+}
+
+
+// --- REFACTORED APPLICATION PROFILING MENUS ---
+
+void select_application_profile()
+{
+    int continuity = 1;
+    do {
+        cout << "                -------------------------------------------------------------------" << endl;
+        cout << "                                 Application & Component Profile" << endl;
+        cout << "                -------------------------------------------------------------------" << endl;
+        cout << "                Select the primary physical application for this filter:" << endl << endl;
+        cout << "                PRESS 1 for Precision Audio / Hi-Fi Signal Processing" << endl;
+        cout << "                PRESS 2 for RF (Radio Frequency) / Communications" << endl;
+        cout << "                PRESS 3 for Power Supply Ripple / Subwoofer Baffle / Heavy Filtering" << endl;
+        cout << "                PRESS 4 for General Prototyping / Arduino Logic Signals" << endl;
+        cout << "                                                 >> ";
+        cin >> app_choice;
+
+        if (app_choice == 1)
+        {
+            strict_small_caps = true; 
+            resistor_market_name = "Metal Film (Usually a blue body, 1/4 Watt, low noise)";
+            capacitor = "                >> CAPACITOR: Polypropylene (PP) Film, Mica, or COG/NP0 Ceramic.\n                NOTE: Electrolytics degrade audio signals and are avoided in this tier.";
+            continuity = 0;
+        }
+        else if (app_choice == 2)
+        {
+            strict_small_caps = true; 
+            resistor_market_name = "Metal Film or Carbon Film (Low parasitic inductance)";
+            capacitor = "                >> CAPACITOR: COG/NP0 Ceramic or Silver Mica.\n                NOTE: High thermal stability is required for RF.";
+            continuity = 0;
+        }
+        else if (app_choice == 3)
+        {
+            strict_small_caps = false; 
+            resistor_market_name = "Wirewound or Cement (High wattage: 5W-10W+ depending on load)";
+            capacitor = "                >> CAPACITOR: Electrolytic, Tantalum, or large Polyester Film.\n                NOTE: Polarized capacitors are okay for DC-biased ripple filtering.";
+            continuity = 0;
+        }
+        else if (app_choice == 4)
+        {
+            strict_small_caps = false; 
+            resistor_market_name = "Carbon Film (Usually a beige/tan body, 1/4 Watt)";
+            capacitor = "                >> CAPACITOR: X7R Ceramic or standard Electrolytic.\n                Good for general signal processing and prototyping.";
+            continuity = 0;
+        }
+        else
+        {
+            cout << "               >> Invalid Option, TRY AGAIN!" << endl;
+        }
+    } while (continuity == 1);
+}
+
+
+void select_tolerance_headroom()
+{
+    int continuity = 1;
+    do {
+        cout << "                -------------------------------------------------------------------" << endl;
+        cout << "                                      Tolerance Headroom" << endl;
+        cout << "                -------------------------------------------------------------------" << endl;
+        cout << "                Enter your acceptable Math Tolerance as a percentage." << endl;
+        cout << "                (e.g., enter '1' for tight precision, '5' for standard, '20' for sloppy): ";
+        double user_tol;
+        cin >> user_tol;
+
+        if (user_tol > 0 && user_tol <= 100) {
+            math_tolerance = user_tol / 100.0;
+            continuity = 0;
+        } else {
+            cout << "                >> Invalid percentage. Enter a positive number." << endl;
+        }
+    } while(continuity == 1);
+}
+
+
+void select_inductor_environment()
+{
+    char ind_options;
+    int continuity = 1;
+    do {
+        cout << "                -------------------------------------------------------------------" << endl;
+        cout << "                                  Inductor Environment Profile" << endl;
+        cout << "                -------------------------------------------------------------------" << endl;
+        cout << "                What kind of current/environment will the inductor face?" << endl << endl;
+        cout << "                PRESS A for Low-Level Signals (mA)" << endl;
+        cout << "                PRESS B for High Current / Power Output" << endl;
+        cout << "                PRESS C for Sensitive Radio / RF Environment" << endl;
+        cout << "                                                 >> ";
+        cin >> ind_options;
+
+        if (ind_options == 'A' || ind_options == 'a')
+        {
+            inductor = "                >> INDUCTOR: Ferrite Core Inductor. Provides high inductance in a tiny package.";
+            continuity = 0;
+        }
+        else if (ind_options == 'B' || ind_options == 'b')
+        {
+            inductor = "                >> INDUCTOR: Air Core or Iron Powder Core. Won't saturate under heavy load.";
+            continuity = 0;
+        }
+        else if (ind_options == 'C' || ind_options == 'c')
+        {
+            inductor = "                >> INDUCTOR: Air Core or Shielded Inductor. Air core prevents saturation and core losses at RF frequencies.";
+            continuity = 0;
+        }
+        else
+        {
+            cout << "                >> Invalid Option, TRY AGAIN!" << endl;
+        }
+    } while (continuity == 1);
+}
+
+
+// Automatic Topology Recommender
+void automatic_topology_recommendation(int type)
+{
+    cout << "                -------------------------------------------------------------------" << endl;
+    cout << "                                   Recommended Circuit Topology" << endl;
+    cout << "                -------------------------------------------------------------------" << endl;
+    if (type == 1)
+    {
+        cout << "                RECOMMENDATION: Series High-Pass Filter" << endl;
+        cout << "                CONNECTION INSTRUCTIONS:" << endl;
+        cout << "                1. Connect the Capacitor (C) in series with the input signal." << endl;
+        cout << "                2. Connect the Resistor (R) in parallel, bridging the output of filter to Ground." << endl;
+    }
+    else if (type == 2)
+    {
+        cout << "                RECOMMENDATION: Series Low-Pass Filter" << endl;
+        cout << "                CONNECTION INSTRUCTIONS:" << endl;
+        cout << "                1. Connect the Resistor (R) in series with the input signal." << endl;
+        cout << "                2. Connect the Capacitor (C) in parallel, bridging the output to Ground." << endl;
+    }
+    else if (type == 3)
+    {
+        cout << "                RECOMMENDATION: Series RLC Band-Pass Filter" << endl;
+        cout << "                CONNECTION INSTRUCTIONS:" << endl;
+        cout << "                1. Respectively connect the Resistor (Rs), Capacitor (C), and Inductor (L) in series with the input." << endl;
+        cout << "                2. Take the output from the remaining terminal of the Inductor and Ground." << endl;
+    }
+    cout << "                -------------------------------------------------------------------" << endl << endl;
+}
+
+
+// Structures for Multi-Combination Output
+struct ComboHL {
+    double R;
+    double C;
+    double error;
+};
+
+// High Pass Filter / Low Pass Filter 
+void hi_low_pass_filter(double cutoff)
+{
+    vector<ComboHL> combos;
+    auto add_combo = [&](double test_resistor, double test_capacitor, double error_margin) {
+        for (const auto& cb : combos) {
+            if (cb.R == test_resistor && cb.C == test_capacitor) return;
+        }
+        combos.push_back({test_resistor, test_capacitor, error_margin});
+    };
+
+    // TIER 1: STRICT MICA/FILM PRIORITY (<= 1uF ONLY)
+    for (int i = 0; i < number_of_capacitors; i++)
+    {
+        double test_capacitor = commercially_viable_capacitors[i];
+        if (strict_small_caps && test_capacitor > 1.01e-6) continue; // Skip large caps if application dictates
+
+        double ideal_resistance = 1.0 / (2 * pi * cutoff * test_capacitor);
+        for (int j = 0; j < number_of_resistors; j++)
+        {
+            double test_resistor = commercially_viable_resistors[j];
+            if (abs(ideal_resistance - test_resistor) <= test_resistor * math_tolerance) 
+            {
+                add_combo(test_resistor, test_capacitor, abs(ideal_resistance - test_resistor) / ideal_resistance);
+            }
+        }
+    }
+
+    // TIER 2: EXPANSION (If tight audio/RF bounds couldn't be met)
+    if (combos.empty() && strict_small_caps) 
+    {
+        cout << "                [!] No standard values found under 1μF within your " << (math_tolerance * 100) << "% tolerance limit." << endl;
+        cout << "                Expanding search up to 10μF (May require parallel wiring of film caps)..." << endl;
+        for (int i = 0; i < number_of_capacitors; i++) {
+            double test_capacitor = commercially_viable_capacitors[i];
+            if (test_capacitor > 1.01e-6 && test_capacitor <= 10.01e-6) {
+                double ideal_resistance = 1.0 / (2 * pi * cutoff * test_capacitor);
+                for (int j = 0; j < number_of_resistors; j++) {
+                    double test_resistor = commercially_viable_resistors[j];
+                    if (abs(ideal_resistance - test_resistor) <= test_resistor * math_tolerance) {
+                        add_combo(test_resistor, test_capacitor, abs(ideal_resistance - test_resistor) / ideal_resistance);
+                    }
+                }
+            }
+        }
+    }
+
+    // TIER 3: TOTAL EXPANSION TO ELECTROLYTICS
+    if (combos.empty())
+    {
+        if (strict_small_caps) {
+            cout << "                [!] Still no matches found. Forcing expansion into Electrolytic (μF) range..." << endl;
+        } else {
+            cout << "                [!] Expanding search bounds across all component arrays..." << endl;
+        }
+        
+        for (int i = 0; i < number_of_capacitors; i++) {
+            double test_capacitor = commercially_viable_capacitors[i];
+            double ideal_resistance = 1.0 / (2 * pi * cutoff * test_capacitor);
+            for (int j = 0; j < number_of_resistors; j++) {
+                double test_resistor = commercially_viable_resistors[j];
+                if (abs(ideal_resistance - test_resistor) <= test_resistor * math_tolerance) {
+                    add_combo(test_resistor, test_capacitor, abs(ideal_resistance - test_resistor) / ideal_resistance);
+                }
+            }
+        }
+    }
+
+    // FINAL FALLBACK: Find the nearest available R×C combination.
+    if (combos.empty())
+    {
+        cout << "                [!] No viable standard components found within your " << (math_tolerance * 100) << "% tolerance limit." << endl;
+        cout << "                NEAREST MATCH: Searching all components for closest frequency..." << endl;
+        
+        double best_err = 1e30;
+        double best_R = 0, best_C = 0;
+        for (int i = 0; i < number_of_capacitors; i++) {
+            double tc = commercially_viable_capacitors[i];
+            if (tc <= 0) continue;
+            for (int j = 0; j < number_of_resistors; j++) {
+                double tr = commercially_viable_resistors[j];
+                double actual_f = 1.0 / (2 * pi * tr * tc);
+                double err = abs(actual_f - cutoff) / cutoff;
+                if (err < best_err) {
+                    best_err = err;
+                    best_R = tr;
+                    best_C = tc;
+                }
+            }
+        }
+
+        double actual_fc = 1.0 / (2 * pi * best_R * best_C);
+        double err_pct = abs(cutoff - actual_fc) / cutoff * 100.0;
+
+        cout << "                --- NEAREST MATCH (Best Available) ---" << endl;
+        cout << "                Resistors: " << endl;
+        cout << "                "; prefixer(best_R); cout << "Ohm" << endl;
+        cout << "                Type: " << resistor_market_name << endl;
+        cout << "                Capacitors: " << endl;
+        cout << "                "; prefixer(best_C); cout << "F"; print_capacitor_code(best_C); cout << endl;
+        cout << "                -------------------------------------------" << endl;
+        cout << "                Actual Cutoff: " << fixed << setprecision(2) << actual_fc << " Hz (" << err_pct << "% Error)" << endl;
+        return;
+    }
+
+    // Sort using inline lambda to replace the old global compare function
+    sort(combos.begin(), combos.end(), [](const ComboHL& a, const ComboHL& b) {
+        return a.error < b.error;
+    });
+    
+    int print_count = min(3, (int)combos.size());
+    for (int i = 0; i < print_count; i++) 
+    {
+        if (i == 0) cout << "                --- RECOMMENDED BEST SET ---" << endl;
+        else cout << "                --- ALTERNATIVE " << i << " ---" << endl;
+        
+        // Actual EE Math
+        double actual_fc = 1.0 / (2 * pi * combos[i].R * combos[i].C);
+        double err_pct = abs(cutoff - actual_fc) / cutoff * 100.0;
+
+        cout << "                Resistors: " << endl;
+        cout << "                "; prefixer(combos[i].R); cout << "Ω" << endl;
+        cout << "                Type: " << resistor_market_name << endl;
+        cout << "                Capacitors: " << endl;
+        cout << "                "; prefixer(combos[i].C); cout << "F"; print_capacitor_code(combos[i].C); cout << endl;
+        cout << "                -------------------------------------------" << endl;
+        cout << "                Actual Cutoff: " << fixed << setprecision(2) << actual_fc << " Hz (" << err_pct << "% Error)" << endl << endl;
+    }
+}
+
+
+struct ComboBP {
+    double R;
+    double C;
+    double L;
+    double error;
+};
+
+// Band Pass filter / Resistor Calculator
+void band_pass(double center_freq)
+{
+    double Bandwidth = center_freq / q_factor;
+
+    vector<ComboBP> combos;
+    auto add_combo = [&](double test_resistor, double test_capacitor, double test_inductor, double total_error) {
+        for (const auto& cb : combos) {
+            if (cb.R == test_resistor && cb.C == test_capacitor && cb.L == test_inductor) return;
+        }
+        combos.push_back({test_resistor, test_capacitor, test_inductor, total_error});
+    };
+
+    // TIER 1: STRICT MICA/FILM PRIORITY (<= 1uF ONLY)
+    for (int i = 0; i < number_of_inductors; i++)
+    {
+        double test_inductor = commercially_viable_inductors[i];
+        for (int k = 0; k < number_of_capacitors; k++)
+        {
+            double test_capacitor = commercially_viable_capacitors[k];
+            if (strict_small_caps && test_capacitor > 1.01e-6) continue; // STRICT limit
+
+            double ideal_capacitance = 1.0 / (4 * pow(pi, 2) * pow(center_freq, 2) * test_inductor);
+            if (abs(ideal_capacitance - test_capacitor) <= test_capacitor * math_tolerance) 
+            {
+                double ideal_resistance = Bandwidth * 2 * pi * test_inductor;
+                for (int j = 0; j < number_of_resistors; j++)
+                {
+                    double test_resistor = commercially_viable_resistors[j];
+                    if (abs(ideal_resistance - test_resistor) <= test_resistor * math_tolerance) 
+                    {
+                        double total_error = (abs(ideal_capacitance - test_capacitor)/test_capacitor) + (abs(ideal_resistance - test_resistor)/test_resistor);
+                        add_combo(test_resistor, test_capacitor, test_inductor, total_error);
+                    }
+                }
+            }
+        }
+    }
+
+    // TIER 2: EXPANSION (If tight audio/RF bounds couldn't be met)
+    if (combos.empty() && strict_small_caps)
+    {
+        cout << "                [!] No standard values found under 1μF. Expanding search up to 10μF..." << endl;
+        for (int i = 0; i < number_of_inductors; i++) {
+            double test_inductor = commercially_viable_inductors[i];
+            for (int k = 0; k < number_of_capacitors; k++) {
+                double test_capacitor = commercially_viable_capacitors[k];
+                if (test_capacitor > 1.01e-6 && test_capacitor <= 10.01e-6) {
+                    double ideal_capacitance = 1.0 / (4 * pow(pi, 2) * pow(center_freq, 2) * test_inductor);
+                    if (abs(ideal_capacitance - test_capacitor) <= test_capacitor * math_tolerance) {
+                        double ideal_resistance = Bandwidth * 2 * pi * test_inductor;
+                        for (int j = 0; j < number_of_resistors; j++) {
+                            double test_resistor = commercially_viable_resistors[j];
+                            if (abs(ideal_resistance - test_resistor) <= test_resistor * math_tolerance) {
+                                double total_error = (abs(ideal_capacitance - test_capacitor)/test_capacitor) + (abs(ideal_resistance - test_resistor)/test_resistor);
+                                add_combo(test_resistor, test_capacitor, test_inductor, total_error);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // TIER 3: TOTAL EXPANSION TO ELECTROLYTICS
+    if (combos.empty())
+    {
+        if (strict_small_caps) {
+            cout << "                [!] Still no matches found. Forcing expansion into Electrolytic (μF) range..." << endl;
+        } else {
+            cout << "                [!] Expanding search bounds across all component arrays..." << endl;
+        }
+        for (int i = 0; i < number_of_inductors; i++) {
+            double test_inductor = commercially_viable_inductors[i];
+            for (int k = 0; k < number_of_capacitors; k++) {
+                double test_capacitor = commercially_viable_capacitors[k];
+
+                double ideal_capacitance = 1.0 / (4 * pow(pi, 2) * pow(center_freq, 2) * test_inductor);
+                if (abs(ideal_capacitance - test_capacitor) <= test_capacitor * math_tolerance) {
+                    double ideal_resistance = Bandwidth * 2 * pi * test_inductor;
+                    for (int j = 0; j < number_of_resistors; j++) {
+                        double test_resistor = commercially_viable_resistors[j];
+                        if (abs(ideal_resistance - test_resistor) <= test_resistor * math_tolerance) {
+                            double total_error = (abs(ideal_capacitance - test_capacitor)/test_capacitor) + (abs(ideal_resistance - test_resistor)/test_resistor);
+                            add_combo(test_resistor, test_capacitor, test_inductor, total_error);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // FINAL FALLBACK: Find the nearest available L×C×R combination.
+    if (combos.empty())
+    {
+        cout << "                [!] No viable standard components found within your " << (math_tolerance * 100) << "% tolerance limit." << endl;
+        cout << "                NEAREST MATCH: Searching all components for closest frequency..." << endl;
+        
+        double best_err = 1e30;
+        double best_R = 0, best_C = 0, best_L = 0;
+        for (int i = 0; i < number_of_inductors; i++) {
+            double tl = commercially_viable_inductors[i];
+            if (tl <= 0) continue;
+            for (int k = 0; k < number_of_capacitors; k++) {
+                double tc = commercially_viable_capacitors[k];
+                if (tc <= 0) continue;
+                double actual_f = 1.0 / (2 * pi * sqrt(tl * tc));
+                double freq_err = abs(actual_f - center_freq) / center_freq;
+                if (freq_err < best_err) {
+                    double ideal_R = Bandwidth * 2 * pi * tl;
+                    double closest_R = commercially_viable_resistors[0];
+                    double closest_R_err = 1e30;
+                    for (int j = 0; j < number_of_resistors; j++) {
+                        double tr = commercially_viable_resistors[j];
+                        double r_err = abs(ideal_R - tr) / (ideal_R > 0 ? ideal_R : 1.0);
+                        if (r_err < closest_R_err) {
+                            closest_R_err = r_err;
+                            closest_R = tr;
+                        }
+                    }
+                    best_err = freq_err;
+                    best_R = closest_R;
+                    best_C = tc;
+                    best_L = tl;
+                }
+            }
+        }
+
+        double actual_f0 = 1.0 / (2 * pi * sqrt(best_L * best_C));
+        double actual_bw = best_R / (2 * pi * best_L);
+        double actual_q = actual_f0 / actual_bw;
+        double err_pct = abs(center_freq - actual_f0) / center_freq * 100.0;
+        double actual_lower = sqrt(pow(actual_f0, 2) + pow(actual_bw / 2.0, 2)) - (actual_bw / 2.0);
+        double actual_upper = sqrt(pow(actual_f0, 2) + pow(actual_bw / 2.0, 2)) + (actual_bw / 2.0);
+
+        cout << "                --- NEAREST MATCH (Best Available) ---" << endl;
+        cout << "                Inductor (L):  "; prefixer(best_L); cout << "H" << endl;
+        cout << "                Capacitor (C): "; prefixer(best_C); cout << "F"; print_capacitor_code(best_C); cout << endl;
+        cout << "                Resistor (Rs): "; prefixer(best_R); cout << "Ohm" << endl;
+        cout << "                Type: " << resistor_market_name << endl;
+        cout << "                -------------------------------------------" << endl;
+        cout << "                Actual Center Freq: " << fixed << setprecision(2) << actual_f0 << " Hz (" << err_pct << "% Error)" << endl;
+        cout << "                Actual Bandwidth: " << actual_bw << " Hz | Actual Q-Factor: " << actual_q << endl;
+        cout << "                Actual Lower: " << actual_lower << " Hz | Actual Upper: " << actual_upper << " Hz" << endl;
+        return;
+    }
+
+    // Sort using inline lambda
+    sort(combos.begin(), combos.end(), [](const ComboBP& a, const ComboBP& b) {
+        return a.error < b.error;
+    });
+    
+    int print_count = min(3, (int)combos.size());
+    for (int i = 0; i < print_count; i++) 
+    {
+        if (i == 0) cout << "                --- RECOMMENDED BEST SET ---" << endl;
+        else cout << "                --- ALTERNATIVE " << i << " ---" << endl;
+        
+        // Actual EE Math
+        double actual_f0 = 1.0 / (2 * pi * sqrt(combos[i].L * combos[i].C));
+        double actual_bw = combos[i].R / (2 * pi * combos[i].L);
+        double actual_q = actual_f0 / actual_bw;
+        double err_pct = abs(center_freq - actual_f0) / center_freq * 100.0;
+        
+        double actual_lower = sqrt(pow(actual_f0, 2) + pow(actual_bw / 2.0, 2)) - (actual_bw / 2.0);
+        double actual_upper = sqrt(pow(actual_f0, 2) + pow(actual_bw / 2.0, 2)) + (actual_bw / 2.0);
+
+        cout << "                Resistor (Rs): "; prefixer(combos[i].R); cout << "Ω" << endl;
+        cout << "                Type: " << resistor_market_name << endl;
+        cout << "                Capacitor (C): "; prefixer(combos[i].C); cout << "F"; print_capacitor_code(combos[i].C); cout << endl;
+        cout << "                Inductor (L):  "; prefixer(combos[i].L); cout << "H" << endl;
+        cout << "                -------------------------------------------" << endl;
+        cout << "                Actual Center Freq: " << fixed << setprecision(2) << actual_f0 << " Hz (" << err_pct << "% Error)" << endl;
+        cout << "                Actual Bandwidth: " << actual_bw << " Hz | Actual Q-Factor: " << actual_q << endl;
+        cout << "                Actual Lower: " << actual_lower << " Hz | Actual Upper: " << actual_upper << " Hz" << endl << endl;
+    }
+}
+
+
+// Main
+int main()
+{
+    SetConsoleOutputCP(CP_UTF8);
+    main_menu();
+    int choice;
+    while (menu == 'A' || menu == 'a')
+    {
+        choosing_the_filter(); 
+        entering_validating_frequencies();
+        
+        // Replaced single call with the newly modularized pieces!
+        select_application_profile();
+        select_tolerance_headroom();
+        if (type_of_filter == 3) {
+            select_inductor_environment(); 
+        }
+
+        cout << endl << endl;
+        automatic_topology_recommendation(type_of_filter);
+        cout << "COMPONENTS: " << endl;
+
+        if (type_of_filter == 2 || type_of_filter == 1)
+        {
+            hi_low_pass_filter(cutoff_frequency);
+            cout << endl << endl << "NOTE:" << endl;
+            cout << capacitor << endl;
+        }
+        else if (type_of_filter == 3)
+        {
+            band_pass(cutoff_frequency);
+            cout << endl << endl << "NOTE:" << endl;
+            cout << capacitor << endl;
+            cout << inductor << endl;
+        }
+        else
+        {
+            cout << "Please choose from the available options" << endl;
+        }
+
+        cout << endl << "Do you want to continue?\nPRESS 1\nIf you want to leave, PRESS any other key." << endl;
+        cin >> choice;
+
+        if (choice == 1)
+        {
+            menu = 'A';
+        }
+        else
+        {
+            cout << "Good Bye!" << endl;
+            menu = 'Z';
+        }
+    }
+    return 0;
+}

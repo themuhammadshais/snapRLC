@@ -1,0 +1,9 @@
+# Ignore executables and dynamic link libraries
+*.exe
+*.dll
+
+# Ignore compiled resource files
+*.res
+
+# Ignore ImGui local layout/configuration states
+imgui.ini
